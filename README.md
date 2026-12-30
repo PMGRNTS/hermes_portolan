@@ -2,6 +2,10 @@
 
 A walkable map of what Hermes remembers, and when it looked. Plain Python 3, nothing to install.
 
+![The memory map: a central scroll labelled "The prompt", ringed by islands of memory entries and skill groups, with a strip of past sessions along the bottom](screenshot.png)
+
+*From a demo profile. Pointed at your own `~/.hermes`, it reads yours.*
+
 ```bash
 python3 hermes_memory_map.py
 ```
