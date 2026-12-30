@@ -1,0 +1,1300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hermes memory map</title>
+<style>
+:root {
+  --void: #08070d; --slab: #16141f; --slab2: #221e30; --edge: #3a3450;
+  --cream: #f2ead9; --mute: #a49cbe; --lamp: #ffc24d; --write: #67d5e8;
+  --you: #ef7d6e; --note: #cfc4ff; --skill: #7fd6a6; --shelved: #9b8f7a;
+  --paper: #ece0c2; --paper2: #ddcfab; --ink: #241d14; --ink2: #6a5b41; --rust: #9a3f1d;
+  --px: polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px,
+    100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px));
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--void); color: var(--cream);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+h1, h2, h3, .droid, button, input { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+button { font-size: 15px; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+#world { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+#world.point { cursor: pointer; } #world.drag { cursor: grabbing; }
+.slab { background: var(--slab); clip-path: var(--px); }
+[hidden] { display: none !important; }
+
+/* top */
+#top { position: fixed; left: 16px; right: 16px; top: 16px; display: flex; gap: 10px; align-items: flex-start; pointer-events: none; }
+#top > * { pointer-events: auto; }
+#find { width: 292px; }
+#find input { width: 100%; height: 42px; padding: 0 14px; background: transparent; border: 0; color: var(--cream); font-size: 16px; outline: none; }
+#find:focus-within { background: var(--slab2); }
+#find input::placeholder { color: var(--mute); }
+#hits { max-height: min(56vh, 520px); overflow: auto; padding: 0 6px 8px; scrollbar-color: var(--edge) transparent; scrollbar-width: thin; }
+#hits:empty { display: none; }
+#hits button { display: block; width: 100%; padding: 7px 8px; }
+#hits button.on { background: var(--edge); }
+#hits b { display: block; font-weight: 400; font-size: 15px; }
+#hits span { display: block; font: 12px/1.4 system-ui, sans-serif; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#hits mark { background: none; color: var(--lamp); }
+#hits p { margin: 4px 8px; color: var(--mute); }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab { height: 42px; padding: 0 12px; font-size: 14px; white-space: nowrap; display: flex; align-items: center; gap: 7px; }
+.tab:hover, .tab.on { background: var(--slab2); }
+.tab.on { color: var(--lamp); }
+.tab i { font-style: normal; color: var(--lamp); }
+.tab.bad i { color: #ff8f6b; }
+
+/* reading panel */
+#panel { position: fixed; top: 16px; right: 16px; bottom: 112px; width: min(500px, calc(100vw - 32px)); color: var(--ink);
+  background: var(--paper); clip-path: var(--px); display: flex; flex-direction: column; }
+#panel.in { animation: slide .22s steps(5); }
+@keyframes slide { from { transform: translateX(110%); } }
+#bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: var(--paper2); flex-wrap: wrap; }
+#bar button { padding: 4px 9px; color: var(--ink); font-size: 13px; }
+#bar button:hover { background: var(--paper); }
+#bar .gap { flex: 1; }
+#body { overflow: auto; scrollbar-color: #b1935a transparent; scrollbar-width: thin; outline: none; padding: 20px 24px 28px; overflow-wrap: anywhere; font-size: 15px; line-height: 1.58; }
+#body h1 { font-size: 26px; line-height: 1.14; margin: 0 0 10px; font-weight: 700; text-wrap: balance; overflow-wrap: normal; }
+#body h2 { font-size: 19px; margin: 26px 0 8px; font-weight: 700; }
+#body h3 { font-size: 16px; margin: 18px 0 6px; font-weight: 700; }
+#body p { margin: 0 0 12px; }
+#body ul, #body ol { margin: 0 0 12px; padding-left: 22px; }
+#body li { margin-bottom: 5px; }
+#body li > ul, #body li > ol { margin: 5px 0; }
+#body code { font: 12.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace; background: #cfb77d80; padding: 1px 4px; }
+#body pre { background: var(--ink); color: var(--cream); padding: 12px; overflow: auto; margin: 0 0 12px; }
+#body pre code { background: none; padding: 0; }
+#body table { border-collapse: collapse; margin: 0 0 12px; font-size: 13.5px; }
+#body td, #body th { border: 1px solid #b79a5f; padding: 4px 8px; text-align: left; }
+#body blockquote { margin: 0 0 12px; padding-left: 14px; color: var(--ink2); }
+#body a, .go { color: var(--rust); text-decoration: underline; text-underline-offset: 2px; font: inherit; display: inline; }
+.go:hover { background: var(--rust); color: var(--paper); }
+#body :focus-visible, #bar :focus-visible { outline-color: var(--rust); }
+.head { display: flex; gap: 14px; align-items: flex-start; }
+.head > div:last-child { flex: 1; min-width: 0; }
+.meta { color: var(--ink2); font-size: 13.5px; }
+.hook { background: var(--slab); color: var(--cream); padding: 12px 14px; margin: 16px 0 20px; clip-path: var(--px); }
+.hook small { display: block; color: var(--mute); font-size: 12.5px; margin-bottom: 3px; }
+.rule { height: 2px; background: #c3a86a; margin: 22px 0; }
+.rows { display: grid; gap: 1px; margin: 0 0 12px; }
+.rows button { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 7px 10px; margin: 0 -10px; font: 14px/1.4 system-ui, sans-serif; width: calc(100% + 20px); }
+.rows button:hover { background: var(--paper2); }
+.rows b { font: 400 15px/1.3 ui-monospace, monospace; }
+.rows em { font-style: normal; color: var(--ink2); font-size: 12.5px; white-space: nowrap; }
+.rows span { grid-column: 1 / 3; color: var(--ink2); font-size: 13px; word-break: break-word; }
+.rows button.loose b { color: #8a6a1c; }
+.rows button[disabled] { opacity: .65; cursor: default; }
+.rows button[disabled]:hover { background: none; }
+.meter { height: 14px; background: #bfa467; margin: 4px 0 2px; }
+.meter i { display: block; height: 100%; background: var(--ink); }
+.meter.full i { background: var(--rust); }
+.meter.tight i { background: #8a6a1c; }
+.step { display: grid; grid-template-columns: 44px 1fr; gap: 14px; margin: 20px 0; }
+#body .step h2 { margin: 0 0 4px; }
+.step p { margin: 0 0 8px; }
+.legend { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 10px 0 16px; }
+.legend div { display: flex; gap: 10px; align-items: center; font-size: 13.5px; line-height: 1.3; }
+.legend b { display: block; font: 400 15px/1.2 ui-monospace, monospace; }
+.sprite { flex: none; image-rendering: pixelated; }
+.big { display: inline-block; background: var(--ink); color: var(--paper); padding: 9px 16px; font-size: 15px; clip-path: var(--px); }
+.big:hover { background: var(--rust); }
+.cut { background: var(--rust); color: var(--paper); padding: 4px 10px; margin: 8px 0; font-size: 13px; }
+.chart { display: flex; align-items: flex-end; gap: 2px; height: 74px; margin: 6px 0 4px; }
+.chart div { flex: 1; min-width: 2px; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+.chart u, .chart s { display: block; }
+.chart u { background: var(--lamp); } .chart s { background: var(--write); }
+.key { display: inline-block; width: 9px; height: 9px; margin-right: 5px; vertical-align: -1px; }
+
+/* sessions */
+#dock { position: fixed; left: 16px; right: 16px; bottom: 16px; height: 84px; padding: 10px 16px; display: flex; gap: 18px; align-items: stretch; }
+#dockText { width: 260px; flex: none; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+#dockText b { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dockText span { color: var(--mute); font-size: 12.5px; line-height: 1.35; }
+.k { display: inline-block; width: 8px; height: 8px; margin: 0 4px 0 0; }
+#bars { flex: 1; display: flex; align-items: flex-end; gap: 1px; cursor: pointer; min-width: 0; }
+#bars div { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+#bars div::before { content: ""; order: 3; height: 3px; background: var(--edge); }
+#bars div.on { background: var(--edge); }
+#bars u { display: block; background: var(--lamp); order: 2; } #bars s { display: block; background: var(--write); order: 1; }
+#play { position: fixed; left: 16px; right: 16px; bottom: 16px; height: 84px; padding: 10px 16px; display: flex; gap: 18px; align-items: center; }
+#play .ctl { display: flex; gap: 4px; flex: none; }
+#play .ctl button { min-width: 40px; height: 40px; padding: 0 10px; text-align: center; background: var(--slab2); font-size: 16px; }
+#play .ctl button:hover { background: var(--edge); }
+#say { flex: 1; min-width: 0; }
+#say b { display: block; font-weight: 400; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#say span { color: var(--mute); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+#pips { display: flex; gap: 2px; width: 34%; height: 40px; align-items: center; cursor: pointer; flex: none; }
+#pips i { flex: 1; height: 12px; background: var(--edge); min-width: 0; }
+#pips i.open { background: #8b6a2c; } #pips i.write { background: #366f7d; }
+#pips i.done.open { background: var(--lamp); } #pips i.done.write { background: var(--write); }
+#pips i.now { height: 28px; }
+
+#tip { position: fixed; z-index: 5; max-width: 320px; padding: 9px 13px; pointer-events: none; background: var(--slab); clip-path: var(--px); }
+#tip b { display: block; font-weight: 400; font-size: 15px; }
+#tip span { display: block; font-size: 12.5px; line-height: 1.4; color: var(--mute); margin-top: 2px; }
+#live { position: fixed; left: 16px; bottom: 112px; padding: 10px 14px; max-width: 400px; font-size: 15px; }
+#live i { font-style: normal; color: var(--lamp); }
+#oops { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: var(--void); padding: 40px; }
+#oops h1 { font-size: 26px; }
+#oops p { color: var(--mute); }
+
+@media (max-width: 980px) {
+  #top { flex-wrap: wrap; } #find { width: 100%; } .tab { padding: 0 9px; font-size: 13px; height: 36px; }
+  #panel { top: 40vh; left: 8px; right: 8px; bottom: 8px; width: auto; z-index: 3; }
+  #dockText { width: 130px; } #dockText span { display: none; } #pips { display: none; }
+  .legend { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { #panel.in { animation: none; } }
+</style>
+</head>
+<body>
+<canvas id="world" tabindex="0" aria-label="Map of what Hermes remembers. Arrow keys walk between memories. The search box and the panels list the same things as text."></canvas>
+
+<div id="top">
+  <div id="find" class="slab" role="search">
+    <input id="q" type="text" placeholder="Search memories and skills  ( / )" aria-label="Search" autocomplete="off" spellcheck="false">
+    <div id="hits"></div>
+  </div>
+  <nav class="tabs">
+    <button class="tab slab" data-open="how">How it works</button>
+    <button class="tab slab" data-open="prompt">In every session</button>
+    <button class="tab slab" data-open="index">Skills index</button>
+    <button class="tab slab bad" data-open="check">Checkup <i id="badge"></i></button>
+    <button class="tab slab" id="linksBtn" aria-pressed="false" title="Show every link between memory and a skill (L)">Links</button>
+  </nav>
+</div>
+
+<aside id="panel" hidden aria-label="Reading panel"><div id="bar"></div><div id="body" tabindex="-1"></div></aside>
+
+<div id="dock" class="slab">
+  <div id="dockText"></div>
+  <div id="bars" tabindex="0" role="slider" aria-label="Past sessions. Left and right to choose, Enter to replay"></div>
+</div>
+<div id="play" class="slab" hidden>
+  <div class="ctl">
+    <button data-p="prev" aria-label="Previous step">‹</button>
+    <button data-p="toggle" id="pp">Pause</button>
+    <button data-p="next" aria-label="Next step">›</button>
+  </div>
+  <div id="say" aria-live="polite"><b></b><span></span></div>
+  <div id="pips"></div>
+  <div class="ctl"><button data-p="close">Close</button></div>
+</div>
+<div id="tip" hidden></div>
+<div id="live" class="slab" hidden></div>
+<div id="oops" hidden></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const num = n => (n || 0).toLocaleString();
+const kb = b => b < 1000 ? b + " B" : (b / 1000).toFixed(b < 10000 ? 1 : 0).replace(/\.0$/, "") + " KB";
+const day = ts => ts ? new Date(ts).toLocaleDateString(undefined,
+  { month: "short", day: "numeric", year: new Date(ts).getFullYear() === new Date().getFullYear() ? undefined : "numeric" }) : "unknown";
+const when = ts => ts ? new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "unknown";
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+function hash(x, y = 0, s = 0) { let h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function mk(w, h) { const c = document.createElement("canvas"); c.width = Math.max(1, w | 0); c.height = Math.max(1, h | 0); const g = c.getContext("2d"); g.imageSmoothingEnabled = false; return [c, g]; }
+
+/* ================================================================ pixel sprites, drawn from block lists */
+// Each sprite is a list of [x, y, w, h, role] on a 16x16 unit grid. Roles resolve
+// against the palette for that kind, so one shape serves every light state.
+const SHAPES = {
+  // Silhouettes are deliberately different in outline as well as colour: zoomed out,
+  // the pixel detail blurs away and the shape is all that is left to tell them apart.
+  scroll: [[4,2,8,12,"body"],[2,2,12,3,"band"],[2,11,12,3,"band"],[5,6,6,1,"ink"],[5,8,6,1,"ink"]],
+  face:   [[4,4,8,8,"body"],[4,3,8,2,"band"],[3,5,1,5,"band"],[12,5,1,5,"band"],[6,7,2,2,"ink"],[9,7,2,2,"ink"],[7,10,3,1,"ink"]],
+  note:   [[3,2,10,12,"body"],[3,2,10,2,"band"],[10,11,3,3,"paperedge"],[5,6,6,1,"ink"],[5,8,6,1,"ink"],[5,10,3,1,"ink"]],
+  book:   [[3,2,10,12,"body"],[3,2,3,12,"band"],[12,3,2,11,"paperedge"],[5,4,7,1,"band"]],
+  box:    [[3,5,10,8,"body"],[2,4,12,2,"band"],[4,6,1,7,"band"],[11,6,1,7,"band"]],
+};
+const PALETTES = {
+  // every node here loads in every session, so it is drawn warm and steady
+  prompt: [{ body: "#f0dfae", band: "#c9a865", ink: "#3d3222", paperedge: "#fff4d6" }],
+  user:   [{ body: "#f7d9bd", band: "#ef7d6e", ink: "#3a2b28", paperedge: "#fff1e6" }],
+  note:   [{ body: "#eadfc4", band: "#a99be0", ink: "#332c46", paperedge: "#fdf8ee" }],
+  // skills load only when opened, so the cover carries their colour
+  skill:  [{ body: "#cfe9d6", band: "#4f9c74", ink: "#20352a", paperedge: "#f4fbf6" }],
+  loose:  [{ body: "#cfe9d6", band: "#4f9c74", ink: "#20352a", paperedge: "#f4fbf6" }],
+  shelved:[{ body: "#cfc6b6", band: "#9b8f7a", ink: "#2f2b24", paperedge: "#e8e2d5" }],
+  ghost:  [{ body: "#4a4560", band: "#6a6382", ink: "#2a2638", paperedge: "#8b84a6" }],
+};
+const OUTLINE = "#0b0912";
+function buildSprite(shape, pal) {
+  const [c, g] = mk(32, 32);
+  const put = (x, y, w, h, color) => { g.fillStyle = color; g.fillRect(x * 2, y * 2, w * 2, h * 2); };
+  for (const [x, y, w, h] of SHAPES[shape]) put(x - 1, y - 1, w + 2, h + 2, OUTLINE);
+  for (const [x, y, w, h, role] of SHAPES[shape]) put(x, y, w, h, pal[role] || pal.body);
+  return c;
+}
+const SPRITES = {};
+for (const [kind, list] of Object.entries(PALETTES))
+  SPRITES[kind] = Object.fromEntries(Object.keys(SHAPES).map(s => [s, buildSprite(s, list[0])]));
+
+/* ================================================================ data-driven kinds */
+const KINDS = {
+  hub:    { shape: "scroll",  pal: "prompt",  color: "#ffe9b0", name: "The prompt",  about: "loads in full, every session" },
+  user:   { shape: "face",    pal: "user",    color: "--you",   name: "You",         about: "who the user is. Loads in full, every session" },
+  note:   { shape: "note",    pal: "note",    color: "--note",  name: "Notes",       about: "the agent's own notes. Loads in full, every session" },
+  skill:  { shape: "book",    pal: "skill",   color: "--skill", name: "Skill",       about: "one line loads every session, the body on demand" },
+  shelved:{ shape: "box",     pal: "shelved", color: "--shelved", name: "Shelved",  about: "in skills/.archive; nothing loads it" },
+  loose:  { shape: "book",    pal: "loose",   color: "--skill", name: "Skill",       about: "one line loads every session, the body on demand" },
+  ghost:  { shape: "box",     pal: "ghost",   color: "#6a6382", name: "Gone",        about: "a past session touched this; it is no longer on disk" },
+};
+const cssVar = v => v.startsWith("--") ? getComputedStyle(document.documentElement).getPropertyValue(v).trim() : v;
+
+/* ================================================================ islands of floor tiles in the void */
+const SX = 74, SY = 62, NIGHT = "#4a4468", DUSK = "#8d86a8";
+let D = null, nodes = [], byId = {}, nodeOf = {}, isles = [], hub = null, stones = [], arcs = [], bounds = null, layoutSig = "";
+
+function noise(x, y, s) {
+  const xi = Math.floor(x), yi = Math.floor(y), u = x - xi, v = y - yi, f = t => t * t * (3 - 2 * t);
+  return lerp(lerp(hash(xi, yi, s), hash(xi + 1, yi, s), f(u)), lerp(hash(xi, yi + 1, s), hash(xi + 1, yi + 1, s), f(u)), f(v));
+}
+function discPath(g, cx, cy, r) {
+  cx = Math.round(cx / 2) * 2; cy = Math.round(cy / 2) * 2;
+  for (let y = -r; y < r; y += 2) { const w = Math.floor(Math.sqrt(Math.max(0, r * r - (y + 1) * (y + 1))) / 2) * 2; if (w > 0) g.rect(cx - w, cy + y, w * 2, 2); }
+}
+function makeTiles(seed) {
+  // Two plain and three rarer floor tiles, speckled rather than copied from a sheet:
+  // Hermes ships no art, and a speckled floor reads as pixel ground at any zoom.
+  const out = { plain: [], rare: [] };
+  const pick = r => r < .5 ? out.plain : out.rare;
+  for (let n = 0; n < 8; n++) {
+    const [c, g] = mk(32, 32);
+    const hue = 250 + (hash(n, seed, 1) - .5) * 40, light = 13 + hash(n, seed, 2) * 5;
+    g.fillStyle = `hsl(${hue} ${18 + hash(n, seed, 7) * 8}% ${light}%)`; g.fillRect(0, 0, 32, 32);
+    for (let y = 0; y < 32; y += 2) for (let x = 0; x < 32; x += 2) {
+      const r = hash(x + n * 37, y + n * 91, seed);
+      if (r > .93) { g.fillStyle = `hsl(${hue} 22% ${light + 9 + r * 9}%)`; g.fillRect(x, y, 2, 2); }
+      else if (r < .07) { g.fillStyle = `hsl(${hue} 20% ${light - 5}%)`; g.fillRect(x, y, 2, 2); }
+    }
+    pick(hash(n, seed, 5)).push(c);
+  }
+  return out;
+}
+function buildIsle(isle, seed, theme, rx, ry) {
+  const pad = 78, xs = isle.nodes.map(n => n.lx), ys = isle.nodes.map(n => n.ly);
+  const x0 = Math.floor((Math.min(...xs) - pad) / 32) * 32, y0 = Math.floor((Math.min(...ys) - pad) / 32) * 32;
+  const w = Math.ceil((Math.max(...xs) + pad - x0) / 32) * 32, h = Math.ceil((Math.max(...ys) + pad - y0) / 32) * 32;
+  const cw = w / 2, ch = h / 2, field = new Float32Array(cw * ch);
+  for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+    const px = x0 + i * 2, py = y0 + j * 2; let d = 9;
+    for (const n of isle.nodes) { const a = (px - n.lx) / rx, b = (py - n.ly - 5) / ry, q = a * a + b * b; if (q < d) d = q; }
+    field[j * cw + i] = Math.sqrt(d) - (noise(px / 17, py / 17, seed) - .5) * .34 - (noise(px / 5, py / 5, seed + 9) - .5) * .1;
+  }
+  const at = (i, j) => i < 0 || j < 0 || i >= cw || j >= ch ? 9 : field[j * cw + i];
+  const shape = (limit, paint) => { const [c, g] = mk(w, h); for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) if (at(i, j) < limit) { g.fillStyle = paint(i, j); g.fillRect(i * 2, j * 2, 2, 2); } return c; };
+  const mask = shape(1, () => "#fff");
+  const [dayC, g] = mk(w, h);
+  for (let y = 0; y < h; y += 32) for (let x = 0; x < w; x += 32) {
+    const r = hash((x0 + x) / 32, (y0 + y) / 32, seed), set = r > .72 ? theme.rare : theme.plain;
+    const tile = set[Math.floor(hash(x, y, seed + 3) * set.length)];
+    if (tile) g.drawImage(tile, x, y);
+  }
+  g.globalCompositeOperation = "destination-in"; g.drawImage(mask, 0, 0); g.globalCompositeOperation = "source-atop";
+  for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) if (at(i, j) < 1) {
+    if (at(i, j - 1) >= 1 || at(i - 1, j) >= 1) { g.fillStyle = "#ffffff5e"; g.fillRect(i * 2, j * 2, 2, 2); }
+    else if (at(i, j + 1) >= 1 || at(i + 1, j) >= 1 || at(i, j + 2) >= 1) { g.fillStyle = "#0d0a18b0"; g.fillRect(i * 2, j * 2, 2, 2); }
+  }
+  const rock = (a, b) => (i, j) => hash(i >> 2, j >> 2, seed) > .5 ? a : b;
+  Object.assign(isle, { x0, y0, w, h, field, cw, day: dayC, dusk: tint(dayC, DUSK, "multiply"), night: tint(dayC, NIGHT, "multiply"),
+    under: shape(1.2, rock("#2a2440", "#241f38")), deep: shape(1.42, rock("#181428", "#141122")), stale: true });
+  [isle.lit, isle.litG] = mk(w, h); [isle.tmp, isle.tmpG] = mk(w, h);
+}
+function tint(src, color, mode) {
+  const [c, g] = mk(src.width, src.height);
+  g.drawImage(src, 0, 0);
+  g.globalCompositeOperation = mode; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = "destination-in"; g.drawImage(src, 0, 0);
+  return c;
+}
+function relight(isle) {
+  const g = isle.litG, t = isle.tmpG;
+  g.clearRect(0, 0, isle.w, isle.h); g.drawImage(isle.night, 0, 0);
+  for (const [src, k] of [[isle.dusk, 1], [isle.day, .74]]) {
+    t.globalCompositeOperation = "source-over"; t.clearRect(0, 0, isle.w, isle.h); t.fillStyle = "#fff"; t.beginPath();
+    for (const n of isle.nodes) if (n.r > 3) discPath(t, n.lx - isle.x0, n.ly - isle.y0, Math.round(n.r * k / 2) * 2);
+    t.fill("nonzero"); t.globalCompositeOperation = "source-in"; t.drawImage(src, 0, 0);
+    g.drawImage(isle.tmp, 0, 0);
+  }
+  isle.stale = false;
+}
+
+function buildNodes() {
+  // The hub is the whole delivered prompt: both memory blocks and the skill index.
+  hub = { name: "The prompt", kind: "hub", index: -1, nodes: [{ id: "prompt", name: "The prompt", kind: "hub",
+    shape: "scroll", art: SPRITES.prompt.scroll, lx: 0, ly: 0, r: 0, rt: 0, flash: 0, seed: 0 }] };
+  buildIsle(hub, 3, makeTiles(101), 86, 74);
+  hub.x = hub.y = 0;
+  const order = new Map();
+  D.skills.forEach((s, i) => order.set(s.id, i));
+  D.archived.forEach((s, i) => order.set(s.id, 10000 + i));
+  const skillOf = Object.fromEntries([...D.skills, ...D.archived].map(s => [s.id, s]));
+
+  const groups = [];
+  const store = (name, list) => groups.push({ name, list, kind: name });
+  store("You", D.entries.filter(e => e.target === "user"));
+  store("Notes", D.entries.filter(e => e.target === "memory"));
+  for (const g of D.groups) {
+    const list = g.skills.map(id => skillOf[id]).filter(Boolean);
+    if (list.length) groups.push({ name: prettyGroup(g.name), list, kind: "skills", group: g.name });
+  }
+  const ghosts = D.ghosts.map(g => ({ ghost: g }));
+  if (ghosts.length) groups.push({ name: "Gone", list: ghosts, kind: "ghosts" });
+
+  isles = groups.filter(g => g.list.length).map((g, gi) => {
+    const n = g.list.length, cols = Math.max(1, Math.round(Math.sqrt(n * 1.35))), rows = Math.ceil(n / cols);
+    const isle = {
+      name: g.name, group: g.group, kind: g.kind, index: gi,
+      nodes: g.list.map((item, i) => {
+        const row = Math.floor(i / cols), inRow = Math.min(cols, n - row * cols), full = inRow === cols;
+        const shift = rows > 1 && full ? (row % 2 ? SX / 4 : -SX / 4) : 0;
+        const node = item.ghost
+          ? { id: item.ghost.id, name: item.ghost.label, kind: "ghost", shape: "box" }
+          : item.target
+            ? { id: item.id, name: item.title, kind: item.target === "user" ? "user" : "note", shape: item.target === "user" ? "face" : "note", entry: item }
+            : { id: item.id, name: item.name, kind: item.archived ? "shelved" : "skill", shape: item.archived ? "box" : "book", skill: item };
+        return Object.assign(node, {
+          lx: Math.round((i % cols - (inRow - 1) / 2) * SX + shift + (hash(i, gi, 5) - .5) * 8),
+          ly: Math.round((row - (rows - 1) / 2) * SY + (hash(i, gi, 6) - .5) * 8),
+          r: nodeOf[node.id]?.r || 0, rt: 0, flash: 0, seed: hash(i, gi, 7),
+        });
+      }),
+    };
+    for (const nd of isle.nodes) nd.art = (SPRITES[KINDS[nd.kind].pal] || SPRITES.skill)[nd.shape];
+    buildIsle(isle, gi + 11, makeTiles(gi + 3), g.kind === "You" ? 54 : 52, 46);
+    return isle;
+  });
+
+  const half = i => { const xs = i.nodes.map(n => n.lx), ys = i.nodes.map(n => n.ly); return [(Math.max(...xs) - Math.min(...xs)) / 2 + 64, (Math.max(...ys) - Math.min(...ys)) / 2 + 68]; };
+  const size = isles.map(half); let best = null;
+  const clear = (at, k, x, y) => (Math.abs(x) > 96 + size[k][0] || Math.abs(y) > 92 + size[k][1])
+    && at.every((o, j) => !o || j === k || Math.abs(o[0] - x) > size[j][0] + size[k][0] || Math.abs(o[1] - y) > size[j][1] + size[k][1]);
+  for (let turn = 0; turn < 32; turn++) for (const wide of [1.1, 1.4, 1.7]) {
+    const at = isles.map(() => null);
+    isles.forEach((_, k) => {
+      const a = (turn / 32 + k / isles.length) * Math.PI * 2;
+      for (let d = 40; !at[k]; d += 8) { const x = Math.cos(a) * d * wide, y = Math.sin(a) * d; if (clear(at, k, x, y)) at[k] = [x, y]; }
+    });
+    for (let pass = 0; pass < 80; pass++) at.forEach((p, k) => {
+      for (const c of [0, 1]) if (Math.abs(p[c]) >= 6) { const q = [...p]; q[c] -= Math.sign(p[c]) * 6; if (clear(at, k, ...q)) p[c] = q[c]; }
+    });
+    const span = c => Math.max(96, ...at.map((p, k) => p[c] + size[k][c])) - Math.min(-96, ...at.map((p, k) => p[c] - size[k][c])), w = span(0), h = span(1);
+    const score = Math.min(1500 / w, 700 / h) + .6 * Math.min(980 / w, 700 / h);
+    if (!best || score > best.score) best = { score, at };
+  }
+  isles.forEach((isle, k) => { isle.x = Math.round(best.at[k][0]); isle.y = Math.round(best.at[k][1]); });
+  nodes = []; byId = {};
+  for (const isle of [hub, ...isles]) for (const n of isle.nodes) { n.x = isle.x + n.lx; n.y = isle.y + n.ly; n.isle = isle; nodes.push(n); byId[n.id] = n; }
+  nodeOf = Object.fromEntries(nodes.map(n => [n.id, n]));
+  bounds = [hub, ...isles].reduce((b, i) => [Math.min(b[0], i.x + i.x0 + 20), Math.min(b[1], i.y + i.y0 - 6),
+    Math.max(b[2], i.x + i.x0 + i.w - 20), Math.max(b[3], i.y + i.y0 + i.h - 20)], [1e9, 1e9, -1e9, -1e9]);
+
+  stones = isles.map(isle => {
+    const len = Math.hypot(isle.x, isle.y), out = [];
+    for (let d = 80; d < len; d += 22) {
+      const x = isle.x * d / len, y = isle.y * d / len;
+      if (solid(hub, x, y, 1.1) || solid(isle, x, y, 1.05) || isles.some(o => o !== isle && solid(o, x, y, 1.1))) continue;
+      out.push([Math.round(x + (hash(d, isle.index) - .5) * 5), Math.round(y + (hash(d, isle.index, 2) - .5) * 5)]);
+    }
+    return out;
+  });
+  arcs = [];
+  for (const n of nodes) if (n.entry) for (const rel of n.entry.related) if (byId[rel]) arcs.push(makeArc(n, byId[rel]));
+}
+function prettyGroup(g) {
+  if (g === "loose") return "Loose skills";
+  if (g === "shelved") return "Shelved";
+  return g.split(/[-_]/).map(w => w[0].toUpperCase() + w.slice(1)).join(" ");
+}
+function solid(isle, wx, wy, limit = 1) {
+  const i = Math.floor((wx - isle.x - isle.x0) / 2), j = Math.floor((wy - isle.y - isle.y0) / 2);
+  return i >= 0 && j >= 0 && i < isle.cw && j < isle.h / 2 && isle.field[j * isle.cw + i] < limit;
+}
+const isleAt = (x, y) => [hub, ...isles].find(i => solid(i, x, y));
+function makeArc(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, bend = Math.min(60, d * .16);
+  const cx = (a.x + b.x) / 2 - dy / d * bend, cy = (a.y + b.y) / 2 + dx / d * bend, pts = [], n = Math.max(3, Math.round(d / 7));
+  for (let i = 1; i < n; i++) {
+    const t = i / n, x = (1 - t) * (1 - t) * a.x + 2 * t * (1 - t) * cx + t * t * b.x, y = (1 - t) * (1 - t) * a.y + 2 * t * (1 - t) * cy + t * t * b.y;
+    if (Math.hypot(x - a.x, y - a.y) > 19 && Math.hypot(x - b.x, y - b.y) > 19) pts.push([Math.round(x / 2) * 2, Math.round(y / 2) * 2]);
+  }
+  return { a, b, pts };
+}
+
+/* ================================================================ what the sessions say */
+let use = {};
+function tally() {
+  use = {};
+  for (const s of D.sessions) for (const e of s.events) {
+    if (!e.id || e.kind === "sweep") continue;
+    const u = use[e.id] ||= { open: new Map(), write: new Map() };
+    if (!u[e.kind].has(s.id)) u[e.kind].set(s.id, e.ts);
+  }
+}
+const opened = n => n.skill ? n.skill.opened.length : (use[n.id]?.open.size || 0);
+const written = n => n.skill ? n.skill.wrote.length : (use[n.id]?.write.size || 0);
+// A memory entry is in the prompt whether or not any session touched it, so its light
+// is steady and says "always on"; a skill's light is how many sessions opened it.
+const alwaysOn = n => n.kind === "user" || n.kind === "note" || n.kind === "hub";
+const glow = n => {
+  if (n.kind === "hub") return 82;
+  if (alwaysOn(n)) return 34 + Math.min(16, written(n) * 8);
+  const o = opened(n);
+  return !o ? 0 : o < 2 ? 22 : o < 4 ? 30 : 40;
+};
+
+/* ================================================================ camera, robot, sparks */
+const cv = $("world"), ctx = cv.getContext("2d");
+let W = 0, H = 0, dpr = 1;
+const cam = { x: 0, y: 0, z: 1 };
+let flight = null, dirty = true, tick = 0;
+const bot = { x: -40, y: 0, dir: 0, run: null, heat: 10 };
+let sparks = [], rings = [], pulseAt = 0;
+let picked = null, hovered = null, matches = null, showLinks = false, linkT = 0, replay = null;
+
+function resize() {
+  dpr = window.devicePixelRatio || 1; W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); dirty = true;
+}
+function room() {
+  const open = !$("panel").hidden, side = W > 980;
+  return { l: 0, t: 74, r: open && side ? W - 524 : W, b: open && !side ? H * .40 : H - 108 };
+}
+const snap = z => z >= 1.5 ? Math.floor(z * dpr * 2) / (dpr * 2) : z;
+function fit(x0, y0, x1, y1, max = 3) {
+  const r = room(), z = snap(clamp(Math.min((r.r - r.l - 30) / (x1 - x0), (r.b - r.t - 14) / (y1 - y0)), .2, max));
+  return aim((x0 + x1) / 2, (y0 + y1) / 2, z);
+}
+function aim(x, y, z) { const r = room(); return { x: x - ((r.l + r.r) / 2 - W / 2) / z, y: y - ((r.t + r.b) / 2 - H / 2) / z, z }; }
+function fly(to, ms) {
+  hover(null);
+  if (calm.matches) { Object.assign(cam, to); flight = null; dirty = true; return; }
+  const d = Math.hypot(to.x - cam.x, to.y - cam.y) * Math.min(cam.z, to.z);
+  flight = { from: { ...cam }, to, t0: performance.now(), ms: ms || clamp(380 + d * .35, 420, 950), dip: clamp(d / 3200, 0, .34) };
+}
+const overview = ms => fly(fit(...bounds), ms);
+const visit = isle => { const xs = isle.nodes.map(n => n.x), ys = isle.nodes.map(n => n.y);
+  fly(fit(Math.min(...xs) - 70, Math.min(...ys) - 84, Math.max(...xs) + 70, Math.max(...ys) + 70)); };
+
+function dash(n) {
+  const tx = n.x - (n.kind === "hub" ? 42 : 33), ty = n.y;
+  const d = Math.hypot(tx - bot.x, ty - bot.y);
+  bot.dir = Math.round(Math.atan2(ty - bot.y, tx - bot.x) / (Math.PI / 8)) * Math.PI / 8;
+  if (calm.matches || d < 2) { bot.x = tx; bot.y = ty; land(n); return; }
+  bot.run = { fx: bot.x, fy: bot.y, tx, ty, t0: performance.now(), ms: clamp(240 + d * .62, 300, 850), node: n, last: 0 };
+}
+function land(n) {
+  bot.run = null; bot.dir = 0; bot.heat = 0; n.flash = 3;
+  burst(n.x, n.y, cssVar(KINDS[n.kind].color), 16); ring(n.x, n.y, 20, 58);
+  if (n.kind === "hub") pulseAt = performance.now();
+}
+function burst(x, y, color, count, speed = 1) {
+  if (calm.matches) return;
+  for (let i = 0; i < count; i++) { const a = i / count * 6.283 + Math.random() * .4, v = (50 + Math.random() * 90) * speed;
+    sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: .3 + Math.random() * .4, color: i % 3 ? color : "#fff", size: 4 }); }
+}
+function ring(x, y, from, to, color = "#fff") { if (!calm.matches) rings.push({ x, y, from, to, color, t: 0 }); }
+
+function lights() {
+  for (const n of nodes) {
+    let r = replay ? (replay.lit.has(n.id) ? 40 : 0) : glow(n);
+    if (matches && n.kind !== "hub") r = matches.has(n.id) ? Math.max(r, 36) : 0;
+    if (n === hovered) r = Math.max(r + 4, 30);
+    if (n === picked) r = Math.max(r, 50);
+    n.rt = r;
+  }
+}
+function step(now, dt) {
+  let busy = false;
+  if (flight) {
+    const t = clamp((now - flight.t0) / flight.ms, 0, 1), k = ease(t), { from, to } = flight;
+    cam.z = Math.exp(lerp(Math.log(from.z), Math.log(to.z), k)) * (1 - Math.sin(k * Math.PI) * flight.dip);
+    const s = Math.abs(from.z - to.z) < .01 ? k : (1 / from.z - 1 / Math.exp(lerp(Math.log(from.z), Math.log(to.z), k))) / (1 / from.z - 1 / to.z);
+    const m = lerp(k, s, .5); cam.x = lerp(from.x, to.x, m); cam.y = lerp(from.y, to.y, m);
+    if (t === 1) { Object.assign(cam, to); flight = null; }
+    busy = true;
+  }
+  if (bot.run) {
+    const q = bot.run, t = clamp((now - q.t0) / q.ms, 0, 1), k = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    bot.x = lerp(q.fx, q.tx, k); bot.y = lerp(q.fy, q.ty, k);
+    if (now - q.last > 26) {
+      q.last = now; const ground = isleAt(bot.x, bot.y);
+      sparks.push({ x: bot.x + (Math.random() - .5) * 14, y: bot.y + (Math.random() - .5) * 14, vx: 0, vy: 0, t: 0, life: .34, color: ground ? "#e6d3b4" : "#a99be0", size: 6 });
+    }
+    if (t === 1) land(q.node);
+    busy = true;
+  }
+  if (sparks.length) { busy = true; for (const s of sparks) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= 1 - 4 * dt; s.vy *= 1 - 4 * dt; } sparks = sparks.filter(s => s.t < s.life); }
+  if (rings.length) { busy = true; for (const r of rings) r.t += dt / .32; rings = rings.filter(r => r.t < 1); }
+  if (pulseAt && now - pulseAt < 2200) busy = true;
+  if (picked && linkT < 1) { linkT = Math.min(1, linkT + dt / .45); busy = true; if (linkT === 1) for (const a of arcs) if (a.a === picked) ring(a.b.x, a.b.y, 14, 30, "#ffe3a3"); }
+  return busy;
+}
+function flip() {
+  tick++; lights();
+  for (const n of nodes) { if (n.r !== n.rt) { n.r = Math.abs(n.r - n.rt) <= 8 ? n.rt : n.r + Math.sign(n.rt - n.r) * 8; n.isle.stale = true; } if (n.flash) n.flash--; }
+  if (bot.heat < 10) bot.heat++;
+  for (const i of [hub, ...isles]) if (i.stale) relight(i);
+}
+
+/* ================================================================ drawing */
+const SPECKS = Array.from({ length: 170 }, (_, i) => [hash(i, 1), hash(i, 2), .25 + hash(i, 3) * .55, hash(i, 4)]);
+function draw(now) {
+  const z = cam.z, ox = Math.round((W / 2 - cam.x * z) * dpr), oy = Math.round((H / 2 - cam.y * z) * dpr), s = z * dpr;
+  const world = (k = 1) => ctx.setTransform(s * k, 0, 0, s * k, k === 1 ? ox : W / 2 * dpr - cam.x * s * k, k === 1 ? oy : H / 2 * dpr - cam.y * s * k);
+  ctx.imageSmoothingEnabled = s < 1;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#08070d"; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const [a, b, depth, c] of SPECKS) {
+    const x = ((a * W * 1.3 - cam.x * depth * Math.sqrt(z) + now * .003 * depth) % (W + 20) + W + 20) % (W + 20) - 10;
+    const y = ((b * H * 1.3 - cam.y * depth * Math.sqrt(z)) % (H + 20) + H + 20) % (H + 20) - 10;
+    ctx.fillStyle = (tick + c * 60 | 0) % 40 < 2 ? "#cfc6ff" : c > .8 ? "#544b85" : "#282342";
+    const q = depth > .6 ? 3 : 2; ctx.fillRect(Math.round(x), Math.round(y), q, q);
+  }
+  const all = [hub, ...isles];
+  world(.955); for (const i of all) ctx.drawImage(i.deep, i.x + i.x0, i.y + i.y0);
+  world(.978); for (const i of all) ctx.drawImage(i.under, i.x + i.x0, i.y + i.y0);
+  world();
+
+  const pulse = now - pulseAt;
+  stones.forEach(line => line.forEach(([x, y], k) => {
+    const lit = pulseAt && pulse < 2200 && Math.abs(pulse / 42 - k) < 2.2;
+    ctx.fillStyle = "#100c1c"; ctx.fillRect(x - 4, y - 3, 10, 8);
+    ctx.fillStyle = lit ? "#ffe3a3" : "#332d4c"; ctx.fillRect(x - 4, y - 4, 8, 6);
+    ctx.fillStyle = lit ? "#fff" : "#4a4269"; ctx.fillRect(x - 4, y - 4, 8, 2); ctx.fillRect(x - 4, y - 4, 2, 6);
+  }));
+  for (const i of all) ctx.drawImage(i.lit, i.x + i.x0, i.y + i.y0);
+  const ground = isleAt(bot.x, bot.y);
+  if (ground) { ctx.save(); ctx.beginPath(); discPath(ctx, bot.x, bot.y, 26); ctx.clip(); ctx.drawImage(ground.day, ground.x + ground.x0, ground.y + ground.y0); ctx.restore(); }
+  else { ctx.fillStyle = "#1c1732"; ctx.beginPath(); discPath(ctx, bot.x, bot.y, 24); ctx.fill(); }
+
+  if (showLinks && !picked) for (const a of arcs) a.pts.forEach(([x, y], i) => {
+    const hot = (i + 6000 - tick) % 6 === 0, q = z < 1.4 ? 4 : 2;
+    ctx.fillStyle = hot ? "#fff" : "#7a69d6"; ctx.fillRect(x - 1, y - 1, q, q);
+  });
+  const focus = hovered && hovered.kind !== "hub" ? hovered : picked;
+  if (focus) for (const a of arcs) if (a.a === focus || a.b === focus) {
+    const n = Math.ceil(a.pts.length * (focus === picked ? linkT : 1));
+    for (let q = 0; q < n; q++) {
+      const i = a.a === focus ? q : a.pts.length - 1 - q, [x, y] = a.pts[i], hot = (i + 6000 - tick) % 4 === 0;
+      const q2 = z < 1.4 ? 4 : 2;
+      ctx.fillStyle = "#100c1c"; ctx.fillRect(x - 1, y - 1, q2 + 2, q2 + 2);
+      ctx.fillStyle = hot ? "#fff" : "#ffc44d"; ctx.fillRect(x, y, q2, q2);
+    }
+  }
+
+  for (const n of nodes) {
+    const on = n === hovered || n === picked, bright = on || n.kind === "hub" || n.r > 3;
+    const col = cssVar(KINDS[n.kind].color);
+    if (n.kind !== "hub" && n.r > 3) {            // the pool of light itself, so an always-on node reads as lit
+      ctx.globalAlpha = .30; ctx.fillStyle = col; ctx.beginPath(); discPath(ctx, n.x, n.y, Math.round(n.r * .8 / 2) * 2); ctx.fill(); ctx.globalAlpha = 1;
+    }
+    if (!n.hub && n.r < 8) { ctx.fillStyle = "#0d091a59"; ctx.beginPath(); discPath(ctx, n.x, n.y, 18); ctx.fill(); }
+    const art = n.art, half = n.kind === "hub" ? 26 : 16;
+    ctx.globalAlpha = n.kind === "ghost" ? .55 : bright ? 1 : .58;
+    ctx.drawImage(art, n.x - half, n.y - half, half * 2, half * 2);
+    ctx.globalAlpha = 1;
+    if (n === picked) corners(n.x, n.y, half + 10 + (tick % 8 < 4 ? 0 : 2), "#ffc44d");
+    else if (n === hovered) corners(n.x, n.y, half + 8, "#fff");
+    if (n.skill && !n.skill.archived && n.skill.bytes > 20000) {   // a big skill carries more weight
+      ctx.fillStyle = bright ? "#7fd6a6" : "#3d5a4a";
+      const w = clamp(Math.round(Math.sqrt(n.skill.bytes) / 6), 6, 22);
+      ctx.fillRect(n.x - w / 2, n.y + 20, w, 2);
+    }
+  }
+  for (const r of rings) {
+    const q = Math.round(lerp(r.from, r.to, Math.ceil(r.t * 6) / 6)); ctx.fillStyle = r.color;
+    ctx.beginPath(); discPath(ctx, r.x, r.y, q); discPath(ctx, r.x, r.y, q - (r.t < .6 ? 4 : 2)); ctx.fill("evenodd");
+  }
+  drawBot(now);
+  for (const p of sparks) { const k = p.t / p.life, q = k < .4 ? p.size : k < .75 ? p.size - 2 : 2;
+    ctx.fillStyle = p.color; ctx.fillRect(Math.round(p.x - q / 2), Math.round(p.y - q / 2), q, q); }
+  labels(z);
+}
+function drawBot(now) {
+  const x = Math.round(bot.x), y = Math.round(bot.y), on = isleAt(bot.x, bot.y);
+  const leg = bot.run ? (Math.floor(now / 118) % 2 ? 2 : -2) : 0;
+  ctx.fillStyle = "#0b0912"; ctx.fillRect(x - 15, y - 17, 30, 32);
+  ctx.fillStyle = "#cfd6e6"; ctx.fillRect(x - 13, y - 15, 26, 20);          // body
+  ctx.fillStyle = "#8f97ab"; ctx.fillRect(x - 13, y + 3, 26, 2);
+  ctx.fillStyle = "#101322"; ctx.fillRect(x - 9, y - 11, 18, 8);            // visor
+  ctx.fillStyle = now % 2400 < 200 ? "#9ff0ff" : "#67d5e8"; ctx.fillRect(x - 6, y - 9, 12, 4);
+  ctx.fillStyle = "#0b0912"; ctx.fillRect(x - 10, y + 5 + (leg > 0 ? leg : 0) - 2, 6, 6 + (leg < 0 ? -leg : 0));
+  ctx.fillRect(x + 4, y + 5 + (leg < 0 ? -leg : 0) - 2, 6, 6 + (leg > 0 ? leg : 0));
+  ctx.fillStyle = "#aab2c6"; ctx.fillRect(x - 10, y + 5 + (leg > 0 ? leg : 0), 6, 4);
+  ctx.fillRect(x + 4, y + 5 + (leg < 0 ? -leg : 0), 6, 4);
+  ctx.save(); ctx.translate(x, y - 2); ctx.rotate(bot.dir);                     // where it is heading
+  ctx.fillStyle = "#0b0912"; ctx.fillRect(6, -3, 18, 6);
+  ctx.fillStyle = bot.heat < 4 ? "#ffc24d" : "#6a6382"; ctx.fillRect(7, -2, 16, 4);
+  ctx.restore();
+  if (!on) { ctx.fillStyle = "#a99be0"; ctx.fillRect(x - 2, y + 20, 4, 4); }
+}
+function corners(x, y, r, color) {
+  ctx.fillStyle = color;
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    ctx.fillRect(x + a * r - (a > 0 ? 8 : 0), y + b * r - (b > 0 ? 2 : 0), 8, 2);
+    ctx.fillRect(x + a * r - (a > 0 ? 2 : 0), y + b * r - (b > 0 ? 8 : 0), 2, 8);
+  }
+}
+const wraps = new Map();
+function wrap(text, font, width, max) {
+  const key = font + width + "|" + text; let out = wraps.get(key); if (out) return out;
+  ctx.font = font; out = []; let line = "";
+  for (const w of String(text).split(" ")) { const next = line ? line + " " + w : w; if (line && ctx.measureText(next).width > width) { out.push(line); line = w; } else line = next; }
+  out.push(line);
+  if (out.length > max) { out.length = max; while (out[max - 1] && ctx.measureText(out[max - 1] + "…").width > width) out[max - 1] = out[max - 1].slice(0, -1); out[max - 1] += "…"; }
+  if (wraps.size > 3000) wraps.clear(); wraps.set(key, out); return out;
+}
+function write(text, x, y, fill) { ctx.strokeText(text, x, y); ctx.fillStyle = fill; ctx.fillText(text, x, y); }
+function labels(z) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.textAlign = "center"; ctx.textBaseline = "top";
+  ctx.lineJoin = "round"; ctx.strokeStyle = "#0b0817";
+  const sx = x => Math.round((x - cam.x) * z + W / 2), sy = y => Math.round((y - cam.y) * z + H / 2);
+  // Labels are the only way to read the map, and dense islands put them on top of each
+  // other. Each one claims its box first-come; the thing under the cursor always wins,
+  // and anything that cannot find a clear box is left to the tooltip.
+  const used = [];
+  const take = (x, y, w, h) => {
+    if (y + h < 0 || y > H || x + w < 0 || x > W) return false;
+    for (const r of used) if (x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1]) return false;
+    used.push([x, y, w, h]); return true;
+  };
+  const box = (lines, font, x, y, line) => {
+    ctx.font = font;
+    let w = 0; for (const l of lines) w = Math.max(w, ctx.measureText(l).width);
+    return [Math.round(x - w / 2) - 4, Math.round(y), Math.ceil(w) + 8, lines.length * line + 2];
+  };
+  const big = z >= 1.5;
+  ctx.lineWidth = big ? 5 : 6;
+  for (const i of [hub, ...isles]) {
+    const top = Math.min(...i.nodes.map(n => n.y));
+    const size = Math.round(big ? 22 : clamp(8 + z * 18, 12, 24));
+    const font = `700 ${size}px ui-monospace, monospace`;
+    const lines = big ? [i.name] : wrap(i.name, font, Math.round(Math.max((i.w - 130) * z, size * 6.5)), 3);
+    const x = sx(i.x), y = sy(top - 26) - lines.length * (size + 1) - (big ? 6 : 0);
+    const at = box(lines, font, x, y, size + 1);
+    if (!take(...at)) continue;
+    const col = i.kind === "shelved" ? "#9b8f7a" : i.kind === "You" ? "#ef7d6e" : i.kind === "Notes" ? "#cfc4ff" : "#f2ead9";
+    lines.forEach((l, k) => write(l, x, at[1] + k * (size + 1), col));
+  }
+  if (z < 1.45) return;
+  const size = Math.round(clamp(5.4 * z, 10, 15)), font = `${size}px ui-monospace, monospace`, line = size + 1;
+  ctx.lineWidth = 4;
+  const order = [...nodes].sort((a, b) =>
+    (b === picked || b === hovered ? 1 : 0) - (a === picked || a === hovered ? 1 : 0));
+  for (const n of order) {
+    if (n.kind === "hub") continue;
+    const x = sx(n.x), y = sy(n.y + 22);
+    if (x < -120 || x > W + 120 || y < -70 || y > H) continue;
+    const lines = wrap(n.name, font, Math.round(SX * z - 30), 2);
+    const at = box(lines, font, x, y, line);
+    if (!take(...at)) continue;
+    const c = matches && !matches.has(n.id) ? "#6d6590" : n === picked || n === hovered ? "#ffc44d"
+      : alwaysOn(n) ? "#fff6df" : n.r > 3 ? "#e9ffef" : "#8f88ac";
+    lines.forEach((l, i) => write(l, x, at[1] + i * line, c));
+  }
+}
+let lastFlip = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  const busy = step(now, dt), turn = now - lastFlip > 82;
+  if (turn) { lastFlip = now; flip(); }
+  if (busy || dirty || turn) { dirty = false; draw(now); placeTip(); }
+}
+let last = 0;
+
+/* ================================================================ pointer and keys */
+const toWorld = e => ({ x: (e.clientX - W / 2) / cam.z + cam.x, y: (e.clientY - H / 2) / cam.z + cam.y });
+function nodeAt(p) {
+  let best = null, d = Math.max(22, 17 / cam.z);
+  for (const n of nodes) { const q = Math.hypot(n.x - p.x, n.y - p.y); if (q < (n.kind === "hub" ? 40 : d) && (!best || q < best.q)) best = { n, q }; }
+  return best?.n || null;
+}
+const fingers = new Map(); let grab = null, tipFor = null, barOn = null;
+cv.addEventListener("pointerdown", e => {
+  cv.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  grab = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: fingers.size > 1 }; $("q").blur();
+});
+cv.addEventListener("pointermove", e => {
+  if (fingers.has(e.pointerId)) {
+    const before = [...fingers.values()]; fingers.set(e.pointerId, [e.clientX, e.clientY]); const after = [...fingers.values()];
+    if (after.length === 2) {
+      const span = p => Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]);
+      zoomAt((after[0][0] + after[1][0]) / 2, (after[0][1] + after[1][1]) / 2, span(after) / (span(before) || 1)); return;
+    }
+    if (grab && !grab.moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) > 5) { grab.moved = true; cv.classList.add("drag"); flight = null; hover(null); }
+    if (grab?.moved && after.length === 1) { cam.x = grab.cx - (e.clientX - grab.x) / cam.z; cam.y = grab.cy - (e.clientY - grab.y) / cam.z; dirty = true; }
+    return;
+  }
+  const p = toWorld(e), n = nodeAt(p); hover(n);
+  cv.classList.toggle("point", !!n || (cam.z < 1.5 && !!isleAt(p.x, p.y)));
+});
+function drop(e) {
+  fingers.delete(e.pointerId); cv.classList.remove("drag");
+  if (e.type === "pointerup" && grab && !grab.moved) {
+    const p = toWorld(e), n = nodeAt(p), i = isleAt(p.x, p.y);
+    if (n) go(n.id); else if (i && cam.z < 1.5) visit(i); else if (!i && picked && !replay) shut();
+  }
+  if (!fingers.size) grab = null;
+}
+cv.addEventListener("pointerup", drop); cv.addEventListener("pointercancel", drop);
+cv.addEventListener("pointerleave", () => hover(null));
+cv.addEventListener("dblclick", e => { const p = toWorld(e); if (!isleAt(p.x, p.y)) overview(); });
+function zoomAt(x, y, k) {
+  flight = null; const z = clamp(cam.z * k, .25, 5), wx = (x - W / 2) / cam.z + cam.x, wy = (y - H / 2) / cam.z + cam.y;
+  cam.z = z; cam.x = wx - (x - W / 2) / z; cam.y = wy - (y - H / 2) / z; dirty = true;
+}
+cv.addEventListener("wheel", e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? .012 : e.deltaMode ? .05 : .0022))); }, { passive: false });
+function hover(n) { if (n !== hovered) { hovered = n; dirty = true; showTip(n); } }
+
+function showTip(n) {
+  tipFor = n; const t = $("tip"); if (!n) { t.hidden = true; return; }
+  const k = KINDS[n.kind];
+  if (n.kind === "hub") {
+    const st = D.stores.map(s => `${s.file} ${s.pct}%`).join(" · ");
+    t.innerHTML = `<b>The prompt</b><span>Both memory blocks and every skill description, in full, in every session. ${esc(st)}</span>`;
+  } else if (n.entry) {
+    const w = written(n);
+    t.innerHTML = `<b>${esc(n.entry.title)}</b><span>${esc(snippet(n.entry.text, 190))}</span>`
+      + `<span>${num(n.entry.chars)} chars, ${Math.round(n.entry.share * 100)}% of the budget · `
+      + (w ? `written in ${plural(w, "session")}` : "no recorded session wrote it") + `</span>`;
+  } else if (n.skill) {
+    const o = opened(n), w = written(n);
+    t.innerHTML = `<b>${esc(n.skill.name)}</b><span>${esc(n.skill.description || "(no description)")}</span>`
+      + `<span>${kb(n.skill.bytes)} · ${o ? `opened in ${plural(o, "session")}` : "never opened"}${w ? `, written in ${w}` : ""}`
+      + `${n.skill.archived ? " · shelved" : ""}</span>`;
+  } else {
+    t.innerHTML = `<b>${esc(n.name)}</b><span>${esc(KINDS[n.kind].about)}</span>`;
+  }
+  t.hidden = false; placeTip();
+}
+function placeTip() {
+  if (!tipFor) return; const t = $("tip"), x = (tipFor.x - cam.x) * cam.z + W / 2, y = (tipFor.y - cam.y) * cam.z + H / 2, r = 26 * cam.z + 8;
+  const w = t.offsetWidth, h = t.offsetHeight;
+  t.style.left = clamp(x - w / 2, 8, W - w - 8) + "px";
+  t.style.top = (y - r - h > 78 ? y - r - h : y + r) + "px";
+}
+addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const typing = e.target === $("q");
+  if (e.key === "Escape") { if (typing && $("q").value) search(""); else if (replay) stopReplay(); else if (!$("panel").hidden) shut(); else overview(); $("q").blur(); return; }
+  if (typing) return;
+  const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] }[e.key];
+  if (dir && !$("panel").contains(document.activeElement)) { e.preventDefault(); walk(dir); }
+  else if (e.key === "/") { e.preventDefault(); $("q").focus(); $("q").select(); }
+  else if (e.key === "l") toggleLinks();
+  else if (e.key === " " && replay && !e.target.closest("button")) { e.preventDefault(); playPause(); }
+});
+function walk([dx, dy]) {
+  const from = picked || byId.prompt; let best = null;
+  for (const n of nodes) {
+    if (n === from) continue;
+    const x = n.x - from.x, y = n.y - from.y, along = x * dx + y * dy, off = Math.abs(x * dy) + Math.abs(y * dx);
+    if (along > 6 && off < along * 1.8) { const c = along + off * 1.6; if (!best || c < best.c) best = { n, c }; }
+  }
+  if (best) go(best.n.id);
+}
+function toggleLinks() { showLinks = !showLinks; $("linksBtn").setAttribute("aria-pressed", showLinks);
+  $("linksBtn").classList.toggle("on", showLinks); if (showLinks && cam.z > 1.5 && !picked) overview(); dirty = true; }
+
+/* ================================================================ the URL hash is the one source of truth */
+function go(id) { const h = "#" + encodeURIComponent(id); if (location.hash === h) route(); else location.hash = h; }
+function shut() { history.pushState(null, "", location.pathname); route(); }
+let shown = null;
+const PAGES = { how: howPage, index: indexPage, check: checkPage, prompt: promptPage };
+function route() {
+  const id = decodeURIComponent(location.hash.slice(1)), n = byId[id], page = PAGES[id];
+  const was = picked; picked = n || null; linkT = 0; dirty = true;
+  if (replay && id) pause();
+  for (const b of document.querySelectorAll("[data-open]")) b.classList.toggle("on", b.dataset.open === id);
+  if (!n && !page) { $("panel").hidden = true; shown = null; if (!replay) overview(); return; }
+  const fresh = $("panel").hidden; $("panel").hidden = false;
+  if (fresh) { $("panel").classList.remove("in"); void $("panel").offsetWidth; $("panel").classList.add("in"); }
+  if (shown !== id) { render(id); $("body").scrollTop = 0; }
+  shown = id;
+  if (n) { dash(n); const near = cam.z >= 1.5 && was;
+    fly(aim(n.x, n.y, near ? snap(clamp(cam.z, 1.75, 3)) : 2.25)); }
+  else { overview(); if (page === promptPage) dash(byId.prompt); }
+}
+function render(id) {
+  if (byId[id]?.entry) return entryPage(byId[id].entry);
+  if (byId[id]?.skill) return skillPage(byId[id].skill);
+  if (byId[id]?.kind === "ghost") return ghostPage(byId[id]);
+  (PAGES[id] || promptPage)();
+}
+addEventListener("hashchange", route);
+addEventListener("popstate", () => { if (!location.hash) route(); });
+
+/* ================================================================ panel pages */
+function spriteImg(kind, scale = 2) {
+  const k = KINDS[kind] || KINDS.skill, c = SPRITES[k.pal][k.shape];
+  return `<img class="sprite" alt="" src="${c.toDataURL()}" width="${16 * scale}" height="${16 * scale}">`;
+}
+function bar(html) { $("bar").innerHTML = html + `<span class="gap"></span><button data-close>Close</button>`; }
+function snippet(text, n) { const flat = String(text).replace(/\s+/g, " ").trim(); return flat.length > n ? flat.slice(0, n - 1) + "…" : flat; }
+const openBtns = (path, extra = "") =>
+  `<button data-openfile="${esc(path)}">Open file</button><button data-reveal="${esc(path)}">Show in Finder</button>`
+  + `<button data-copy="${esc(path)}">Copy path</button>` + extra;
+
+function entryRow(e, right = "", sub = e.text) {
+  return `<button data-go="${esc(e.id)}"><b>${esc(e.title)}</b><em>${esc(right)}</em><span>${esc(snippet(sub, 150))}</span></button>`;
+}
+function skillRow(s, right = "", sub = s.description) {
+  return `<button data-go="${esc(s.id)}"><b>${esc(s.name)}</b><em>${esc(right)}</em><span>${esc(snippet(sub, 150))}</span></button>`;
+}
+function storeMeter(st) {
+  const k = st.pct / 100;
+  return `<div class="meter ${k > 1 ? "full" : k > .9 ? "tight" : ""}"><i style="width:${Math.min(100, k * 100)}%"></i></div>
+    <p class="meta">${st.count} ${st.count === 1 ? "entry" : "entries"}, ${num(st.chars)} of ${num(st.limit)} chars
+    (${st.pct}%)${st.headroom < 0 ? `, ${num(-st.headroom)} over` : `, ${num(st.headroom)} free`}</p>`;
+}
+
+function entryPage(e) {
+  const store = D.stores.find(s => s.target === e.target), writes = e.written || [];
+  const rel = e.related.map(id => byId[id]?.skill).filter(Boolean);
+  bar(openBtns(D.memoryDir + "/" + store.file, `<button data-go="${esc(e.target === "user" ? "__storeUser" : "__storeMemory")}">The whole store</button>`));
+  $("body").innerHTML = `
+    <div class="head">${spriteImg(e.target === "user" ? "user" : "note", 2.6)}<div><h1>${esc(e.title)}</h1>
+      <div class="meta">${e.target === "user" ? "USER PROFILE" : "MEMORY"} entry ${e.index + 1} of ${store.count} ·
+      ${num(e.chars)} chars, ${Math.round(e.share * 100)}% of the ${num(store.limit)}-char budget · changed ${day(e.modified)}</div></div></div>
+    <div class="hook"><small>Loads in full in every session, whatever it says</small>${inline(e.text)}</div>
+    <p class="meta">${writes.length
+      ? `The history still on this machine has it written in ${plural(writes.length, "session")}${e.removedIn ? `, and removed in <button class="go" data-go="${esc(e.removedIn)}">another</button>` : ""}.`
+      : "No session in the history still on this machine wrote it. It loads in every session anyway, and is likely older than the history."}</p>
+    ${e.procedural ? `<p class="meta">This reads like a procedure. Hermes keeps procedures in skills, where they load only when the task comes up: moving it out would free ${num(e.chars)} of the ${num(store.limit)} chars this store is consolidating against.</p>` : ""}
+    <h2>What it costs</h2>
+    <div class="meter ${e.share > 1 ? "full" : e.share > .3 ? "tight" : ""}"><i style="width:${Math.min(100, e.share * 100)}%"></i></div>
+    <p class="meta">Removing it would leave the store at ${num(store.chars - e.chars)} of ${num(store.limit)} chars instead of ${num(store.chars)}.</p>
+    ${rel.length ? `<h2>Skills it names</h2><div class="rows">${rel.map(s => skillRow(s, s.archived ? "shelved" : s.opened.length ? `${s.opened.length}×` : "never opened")).join("")}</div>` : ""}
+    ${writes.length ? `<h2>Sessions that wrote it</h2><div class="rows">${writes.map(id => sessionRow(id)).join("")}</div>` : ""}`;
+  linkSkills($("body"), e);
+}
+function skillPage(s) {
+  const live = s.opened.length, wr = s.wrote.length;
+  const openedFiles = Object.entries(s.filesOpened || {});
+  const entries = D.entries.filter(e => (e.related || []).includes(s.id));
+  bar(openBtns(s.file, s.archived ? `<button data-go="__shelved">All shelved</button>` : `<button data-go="__group:${esc(s.group)}">Its island</button>`));
+  $("body").innerHTML = `
+    <div class="head">${spriteImg(s.archived ? "shelved" : "skill", 2.6)}<div><h1>${esc(s.name)}</h1>
+      <div class="meta">${s.archived ? "Shelved — in skills/.archive, so nothing loads it" : `${esc(s.category)} · ${kb(s.bytes)}`}${s.version ? ` · v${esc(s.version)}` : ""}${s.tags.length ? ` · ${s.tags.map(esc).join(", ")}` : ""}</div>
+        <div class="meta">changed ${day(s.modified)}${s.platforms.length ? ` · ${s.platforms.map(esc).join(", ")}` : ""}</div></div></div>
+    <div class="hook"><small>${s.typed ? "This one line loads in every session" : "No description in the frontmatter, so nothing about it loads"}</small>
+      ${esc(s.description || "(none)")}${s.description ? `<div class="meta" style="margin-top:6px">${s.description.length} chars${s.description.length > 60 ? ` — over the 60 skill_manage accepts` : ""}</div>` : ""}</div>
+    <p class="meta">${live ? `The body below is what the agent reads when it opens the skill. It has done that in ${plural(live, "recorded session")}${wr ? `, and changed it in ${wr}` : ""}.`
+      : `The body below loads only if the agent opens the skill, which no recorded session has done${wr ? ` — though ${plural(wr, "session")} wrote it` : ""}.`}</p>
+    ${openedFiles.length ? `<p class="meta">Files pulled from it: ${openedFiles.map(([f, n]) => `<code>${esc(f)}</code> ×${n}`).join(", ")}</p>` : ""}
+    ${markdown(s.body)}
+    ${s.files.length ? `<h2>What it ships</h2><div class="rows">${s.files.slice(0, 40).map(f => {
+      const loose = s.unlinked.includes(f.path);
+      return `<button data-reveal="${esc(s.dir + "/" + f.path)}" ${loose ? 'class="loose"' : ""}><b>${esc(f.path)}</b><em>${kb(f.bytes)}</em>
+        <span>${loose ? "the SKILL.md above never names this file, so the agent has no reason to open it" : "named in the SKILL.md"}</span></button>`;
+    }).join("")}</div>${s.files.length > 40 ? `<p class="meta">and ${s.files.length - 40} more</p>` : ""}` : ""}
+    ${entries.length ? `<h2>Memory that points here</h2><div class="rows">${entries.map(e => entryRow(e, Math.round(e.share * 100) + "%")).join("")}</div>` : ""}
+    ${live || wr ? `<h2>Sessions that touched it</h2><div class="rows">${[...new Set([...s.opened, ...s.wrote])].map(id => sessionRow(id)).join("")}</div>` : ""}`;
+}
+function ghostPage(n) {
+  const g = D.ghosts.find(x => x.id === n.id) || {};
+  bar("");
+  $("body").innerHTML = `<div class="head">${spriteImg("ghost", 2.6)}<div><h1>${esc(n.name)}</h1>
+      <div class="meta">Gone: a recorded session touched this and it is no longer where that session left it.</div></div></div>
+    ${g.text ? `<div class="hook"><small>What the session wrote</small>${esc(g.text.slice(0, 400))}</div>` : ""}
+    <p class="meta">${g.store === "skill" ? "No skill of this name is on disk or in the archive." : "No entry in either store matches this text any more — it was replaced, merged or removed."}</p>
+    ${g.sid ? `<h2>The session</h2><div class="rows">${sessionRow(g.sid)}</div>` : ""}`;
+}
+function sessionRow(id) {
+  const s = D.sessions.find(x => x.id === id);
+  if (!s) return "";
+  return `<button data-replay="${esc(id)}"><b>${esc(s.title)}</b><em>${day(s.start)}</em>
+    <span>${num(s.touched)} thing${s.touched === 1 ? "" : "s"} touched · ${s.source}</span></button>`;
+}
+
+function howPage() {
+  const c = D.health.counts, stores = D.stores;
+  const lastS = D.sessions[D.sessions.length - 1];
+  bar("");
+  $("body").innerHTML = `<h1>What Hermes remembers, and when it looks</h1>
+    <div class="step">${spriteImg("note", 2.2)}<div><h2>Two stores load in full, every session</h2>
+      <p>MEMORY.md and USER.md are lists of entries separated by a lone <code>§</code>. There is no index and no lazy loading: every word of both is in the prompt of every session, under a hard character budget. That budget is the constraint the whole system is built around.</p>
+      ${stores.map(st => `<h3>${st.file} — ${st.title}</h3>${storeMeter(st)}`).join("")}
+      <button class="go" data-open="prompt">See it exactly as the agent receives it</button></div></div>
+    <div class="step">${spriteImg("skill", 2.2)}<div><h2>The other ${c.skills} wait on disk</h2>
+      <p>A skill's <em>description</em> is the only part that loads on its own, one line each. The body loads only when the agent decides to open it. In ${plural(c.sessions, "recorded session")} it has opened ${c.opens} skill bodies across ${c.opened} different skills — so ${c.dark} of ${c.skills} have never been opened at all.</p>
+      <button class="go" data-open="index">Read the skill index</button></div></div>
+    <div class="step">${spriteImg("shelved", 2.2)}<div><h2>And some are shelved</h2>
+      <p>Skills in <code>skills/.archive</code> are kept on disk but never loaded. A memory entry that still names one reads as a pointer to detail that is no longer reachable.</p>
+      ${D.health.faults.length ? `<p>${plural(D.health.faults.length, "thing")} need${D.health.faults.length === 1 ? "s" : ""} a look.</p>` : ""}
+      <button class="go" data-open="check">Open the checkup</button></div></div>
+    <div class="rule"></div>
+    <h2>Reading the map</h2>
+    <p>The <strong>scroll in the middle</strong> is the prompt: both memory entries and every skill description, in full, at the start of every session. Each island around it holds one store or one group of skills.</p>
+    <div class="legend">
+      <div>${spriteImg("note", 1.4)}<span><b>Notes (${D.entries.filter(e => e.target === "memory").length})</b>personal notes. Always lit — always loaded.</span></div>
+      <div>${spriteImg("user", 1.4)}<span><b>You (${D.entries.filter(e => e.target === "user").length})</b>who you are. Always lit too.</span></div>
+      <div>${spriteImg("skill", 1.4)}<span><b>Skills (${c.skills})</b>a pool of light means past sessions opened the body; dark means none has.</span></div>
+      <div>${spriteImg("shelved", 1.4)}<span><b>Shelved (${c.archived})</b>archived: shipped, never loaded.</span></div>
+    </div>
+    <p>A <span class="key" style="background:var(--lamp)"></span>wide pool means more sessions opened it. A <span class="key" style="background:var(--write)"></span>write is a session that changed the file. The strip at the bottom is every past session: pick one and the robot retraces what it opened and wrote, in order.</p>
+    <h2>Getting around</h2>
+    <p>Click an island to fly in, click a memory or a skill to read it. Drag to pan, scroll to zoom. Arrow keys or WASD walk from one to the next, <code>/</code> searches, <code>L</code> shows every memory-to-skill link, <code>Space</code> pauses a replay, <code>Esc</code> backs out.</p>
+    ${lastS ? `<button class="big" data-replay="${esc(lastS.id)}">Replay the latest session</button>` : ""}`;
+}
+
+function promptPage() {
+  const hist = D.promptHistory, peak = Math.max(100, ...hist.map(h => h.blocks.memory?.pct || 0));
+  const latest = hist[hist.length - 1];
+  bar(openBtns(D.memoryDir + "/MEMORY.md", `<button data-go="__storeMemory">MEMORY.md</button>`));
+  const block = (st, b) => `
+    <h2>${st.file} — ${st.title}</h2>
+    ${storeMeter(st)}
+    <div class="hook" style="margin-top:10px"><small>The header the agent sees, then every entry, verbatim</small>
+      <div style="font:12px/1.5 ui-monospace, monospace; color:var(--mute)">══════════════════════════════════════<br>
+      ${esc(st.title === "MEMORY" ? "MEMORY (your personal notes)" : "USER PROFILE (who the user is)")} [${st.pct}% — ${num(st.chars)}/${num(st.limit)} chars]<br>
+      ══════════════════════════════════════</div>
+      <div style="margin-top:10px">${D.entries.filter(e => e.target === st.target).map(e =>
+        `<span style="display:inline">${inline(e.text)}</span><div style="text-align:center;color:var(--mute);margin:6px 0">§</div>`).join("")}</div></div>`;
+  $("body").innerHTML = `<h1>In every session</h1>
+    <p class="meta">Not an index: this is the whole of it. ${num(D.stores.reduce((a, s) => a + s.chars, 0))} characters across ${D.entries.length} entries ride in the system prompt of every single turn, before the agent has been asked anything.</p>
+    ${D.stores.map(st => block(st, null)).join("")}
+    <div class="rule"></div>
+    <h2>How the budget filled up</h2>
+    ${hist.length ? `<div class="chart">${hist.map((h, i) => {
+      const m = h.blocks.memory, u = h.blocks.user;
+      return `<div title="${esc(h.title)} — ${day(h.start)}${m ? `: MEMORY ${m.pct}%` : ""}${u ? `, USER ${u.pct}%` : ""}">
+        ${u ? `<s style="height:${Math.max(2, u.pct / peak * 100)}%"></s>` : ""}
+        ${m ? `<u style="height:${Math.max(2, m.pct / peak * 100)}%"></u>` : ""}</div>`;
+    }).join("")}</div>` : ""}
+    <p class="meta"><span class="key" style="background:var(--lamp)"></span>MEMORY.md
+      <span class="key" style="background:var(--write)"></span>USER.md
+      — one bar per session that recorded a prompt, ${day(hist[0].start)} to ${day(hist[hist.length - 1].start)}.
+      ${latest?.blocks.memory ? `MEMORY.md went from ${hist[0].blocks.memory?.pct ?? "?"}% to ${latest.blocks.memory.pct}% of its ${num(latest.blocks.memory.limit)} chars.` : ""}</p>
+    ${hist.some(h => Object.values(h.blocks).some(b => b.gone.length)) ? `<h2>Entries the block carried then, and does not now</h2>
+      <div class="rows">${hist.flatMap(h => Object.values(h.blocks).flatMap(b => b.gone.map(g => ({ g, h }))))
+        .slice(-12).map(({ g, h }) => `<button disabled><b>${esc(g)}</b><em>${day(h.start)}</em><span>in ${esc(h.title)}</span></button>`).join("")}</div>` : ""}`;
+}
+
+function indexPage() {
+  const groups = D.groups.map(g => ({ name: g.name, list: g.skills.map(id => byId[id]?.skill).filter(Boolean) }));
+  const opened = D.skills.filter(s => s.opened.length).length;
+  bar("");
+  $("body").innerHTML = `<div class="head">${spriteImg("skill", 2.4)}<div><h1>Skills index</h1>
+      <div class="meta">${plural(D.skills.length, "skill")} · ${opened} opened in a recorded session · ${D.skills.length - opened} never opened.
+      Every description below loads in every session; the bodies do not.</div></div></div>
+    <p class="meta" style="margin-top:12px">Sorted by group, as they sit on disk under <code>${esc(D.skillsRoot)}</code>.</p>
+    ${groups.map(g => `<h2>${esc(prettyGroup(g.name))} <span class="meta">${g.list.length}</span></h2>
+      <div class="rows">${g.list.map(s => skillRow(s, s.opened.length ? `${s.opened.length}×` : s.archived ? "shelved" : "never") ).join("")}</div>`).join("")}`;
+}
+
+function checkPage() {
+  const H = D.health, part = (title, why, rows, more = 0, cls = "") =>
+    `<h2 class="${cls}">${esc(title)}</h2><p class="meta">${why}</p>
+     ${rows.length ? `<div class="rows">${rows.map(healthRow).join("")}</div>` : ""}
+     ${more ? `<p class="meta">and ${more} more</p>` : ""}`;
+  bar("");
+  $("body").innerHTML = `<h1>Checkup</h1>
+    ${H.faults.length ? H.faults.map(f => part(f.title, f.why, f.rows, f.more || 0, "bad")).join("")
+      : `<p>Nothing is broken: both stores are inside their budgets, every pointer in memory resolves, and every skill has a description.</p>`}
+    <div class="rule"></div>
+    ${H.notes.map(f => part(f.title, f.why, f.rows, f.more || 0)).join("")}`;
+}
+function healthRow(r) {
+  const goTo = r.id && byId[r.id] ? `data-go="${esc(r.id)}"` : "";
+  const click = r.path ? `data-reveal="${esc(r.path)}"` : "";
+  const dis = !goTo && !click ? "disabled" : "";
+  return `<button ${goTo} ${click} ${dis}><b>${esc(r.label)}</b><em>${esc(r.right || "")}</em><span>${esc(r.sub || "")}</span></button>`;
+}
+
+/* link the named skills inside an entry's rendered text */
+function linkSkills(root, e) {
+  const names = new Set(e.related);
+  if (!names.size) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const targets = [];
+  while (walker.nextNode()) {
+    const t = walker.currentNode;
+    if (t.parentElement.closest("code, pre, button, a, .hook > small")) continue;
+    for (const n of names) if (t.nodeValue.includes(n)) { targets.push(t); break; }
+  }
+  for (const t of targets) {
+    const frag = document.createDocumentFragment();
+    for (const piece of t.nodeValue.split(new RegExp(`(${[...names].map(escapeRe).join("|")})`, "g"))) {
+      if (names.has(piece)) {
+        const b = document.createElement("button");
+        b.className = "go"; b.dataset.go = piece; b.textContent = piece;
+        frag.appendChild(b);
+      } else frag.appendChild(document.createTextNode(piece));
+    }
+    t.parentNode.replaceChild(frag, t);
+  }
+}
+const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/* ================================================================ a small Markdown renderer: everything is escaped first */
+function inline(s) {
+  const keep = [], hold = h => `\u0001${keep.push(h) - 1}\u0001`;
+  s = String(s).replace(/\u0001/g, "").replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, t, c) => hold(`<code>${esc(c.trim())}</code>`));
+  s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, (_, t, u) => hold(`<a href="${esc(u)}" target="_blank" rel="noreferrer noopener">${esc(t)}</a>`));
+  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t) => hold(esc(t)));
+  s = esc(s).replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<strong>$1</strong>").replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?!\w)/g, "$1<em>$2</em>");
+  for (let i = 0; i < 3; i++) s = s.replace(/\u0001(\d+)\u0001/g, (_, k) => keep[k]);
+  return s;
+}
+function markdown(src) {
+  const L = String(src).split(/\r?\n/), out = []; let i = 0;
+  const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/, starts = l => /^\s*$|^#{1,6}\s|^\s*(```|~~~)|^>/.test(l) || item.test(l);
+  const list = indent => {
+    const num = /\d/.test(L[i].match(item)[2]); let h = num ? `<ol start="${parseInt(L[i].match(item)[2])}">` : "<ul>";
+    while (i < L.length) {
+      const m = L[i].match(item); if (!m || m[1].length < indent) break;
+      if (m[1].length > indent + 1) { h = h.replace(/<\/li>$/, "") + list(m[1].length) + "</li>"; continue; }
+      if (/\d/.test(m[2]) !== num) break;
+      let text = m[3]; i++;
+      while (i < L.length && !starts(L[i])) text += " " + L[i++].trim();
+      h += `<li>${inline(text)}</li>`;
+      if (/^\s*$/.test(L[i] ?? "x") && item.test(L[i + 1] ?? "")) i++;
+    }
+    return h + (num ? "</ol>" : "</ul>");
+  };
+  while (i < L.length) {
+    const l = L[i]; let m;
+    if (/^\s*$/.test(l)) i++;
+    else if ((m = l.match(/^\s*(```|~~~)/))) { const code = []; i++; while (i < L.length && !L[i].trim().startsWith(m[1])) code.push(L[i++]); i++; out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`); }
+    else if ((m = l.match(/^(#{1,6})\s+(.*)/))) { const h = m[1].length < 3 ? 2 : 3; out.push(`<h${h}>${inline(m[2])}</h${h}>`); i++; }
+    else if (/^>/.test(l)) { const q = []; while (i < L.length && /^>/.test(L[i])) q.push(L[i++].replace(/^>\s?/, "")); out.push(`<blockquote>${markdown(q.join("\n"))}</blockquote>`); }
+    else if (/^\s*\|/.test(l) && /^\s*\|[\s:|-]+\|?\s*$/.test(L[i + 1] || "")) {
+      const cells = r => r.trim().replace(/^\||\|$/g, "").split("|").map(c => inline(c.trim()));
+      let h = `<table><tr>${cells(l).map(c => `<th>${c}</th>`).join("")}</tr>`; i += 2;
+      while (i < L.length && /^\s*\|/.test(L[i])) h += `<tr>${cells(L[i++]).map(c => `<td>${c}</td>`).join("")}</tr>`;
+      out.push(h + "</table>");
+    }
+    else if (item.test(l)) out.push(list(l.match(item)[1].length));
+    else { const p = [l]; i++; while (i < L.length && !starts(L[i])) p.push(L[i++]); out.push(`<p>${inline(p.join("\n"))}</p>`); }
+  }
+  return out.join("");
+}
+
+/* ================================================================ search */
+let hitAt = 0, hitList = [];
+function search(q) {
+  if ($("q").value !== q) $("q").value = q;
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) { matches = null; hitList = []; $("hits").innerHTML = ""; dirty = true; return; }
+  const pool = [...D.skills, ...D.archived].map(s => ({ kind: "skill", s, id: s.id, name: s.name, head: (s.name + " " + s.category).toLowerCase(), sub: s.description.toLowerCase(), body: s.body.toLowerCase(), note: s.description }))
+    .concat(D.entries.map(e => ({ kind: "entry", e, id: e.id, name: e.title, head: (e.title + " " + e.target).toLowerCase(), sub: e.text.toLowerCase(), body: "", note: e.text })));
+  hitList = pool.map(h => {
+    let score = 0;
+    for (const w of words) { const s = h.head.includes(w) ? 6 : h.sub.includes(w) ? 3 : h.body.includes(w) ? 1 : 0; if (!s) return null; score += s; }
+    return { h, score };
+  }).filter(Boolean).sort((a, b) => b.score - a.score || opened(byId[b.h.id] || {}) - opened(byId[a.h.id] || {}));
+  matches = new Set(hitList.map(x => x.h.id)); hitAt = 0; dirty = true;
+  const mark = s => esc(s).replace(new RegExp(words.map(w => escapeRe(esc(w))).join("|"), "gi"), "<mark>$&</mark>");
+  $("hits").innerHTML = hitList.slice(0, 40).map(({ h }, i) => {
+    let line = h.note;
+    const w = words.find(w => !(h.name + " " + line).toLowerCase().includes(w));
+    if (w) {
+      const at = h.sub.indexOf(w);
+      if (at >= 0) line = (at > 24 ? "…" : "") + h.note.slice(Math.max(0, at - 24), at + 90).replace(/\s+/g, " ");
+    }
+    return `<button data-go="${esc(h.id)}" class="${i ? "" : "on"}" tabindex="-1">
+      <b>${h.kind === "skill" ? "" : "• "}${mark(h.name)}</b><span>${mark(line.slice(0, 110))}</span></button>`;
+  }).join("") || `<p>Nothing mentions “${esc(q)}”.</p>`;
+}
+$("q").addEventListener("input", e => { search(e.target.value); if (matches && !picked && !replay) overview(); });
+$("q").addEventListener("keydown", e => {
+  const b = [...$("hits").querySelectorAll("button")]; if (!b.length) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault(); b[hitAt].classList.remove("on");
+    hitAt = (hitAt + (e.key === "ArrowDown" ? 1 : b.length - 1)) % b.length;
+    b[hitAt].classList.add("on"); b[hitAt].scrollIntoView({ block: "nearest" });
+    hover(byId[b[hitAt].dataset.go]);
+  } else if (e.key === "Enter") { b[hitAt].click(); $("q").blur(); }
+});
+
+/* ================================================================ sessions and replay */
+const count = (s, kind) => new Set(s.events.filter(e => e.kind === kind && e.id).map(e => e.id)).size;
+function dockText(s) {
+  $("dockText").innerHTML = s
+    ? `<b>${esc(s.title)}</b><span>${day(s.start)}</span><span><i class="k" style="background:var(--lamp)"></i>${count(s, "open")} opened &nbsp; <i class="k" style="background:var(--write)"></i>${count(s, "write")} written</span>`
+    : D.sessions.length
+      ? `<b>${plural(D.sessions.length, "session")} touched memory</b><span><i class="k" style="background:var(--lamp)"></i>opened &nbsp; <i class="k" style="background:var(--write)"></i>written</span><span>Since ${day(D.sessions[0].start)}. Pick one to replay.</span>`
+      : `<b>No sessions found</b><span>${esc(D.sessionError || "No recorded session has touched a memory or a skill yet.")}</span>`;
+}
+function dock() {
+  const tall = v => v ? Math.min(29, 4 + Math.sqrt(v) * 5.5) : 0;
+  $("bars").innerHTML = D.sessions.map((s, i) =>
+    `<div data-i="${i}"><u style="height:${tall(count(s, "open"))}px"></u><s style="height:${tall(count(s, "write"))}px"></s></div>`).join("");
+  dockText(null);
+}
+function pickBar(i) {
+  barOn?.classList.remove("on"); barOn = $("bars").children[i] || null; barOn?.classList.add("on");
+  const s = D.sessions[i]; dockText(s);
+  if (s) { $("bars").setAttribute("aria-valuenow", i); $("bars").setAttribute("aria-valuetext", `${s.title}, ${day(s.start)}`); }
+}
+const barAt = e => { const r = $("bars").getBoundingClientRect(); return clamp(Math.floor((e.clientX - r.left) / r.width * D.sessions.length), 0, D.sessions.length - 1); };
+$("bars").addEventListener("pointermove", e => { if (!D.sessions.length) return; if ($("bars").children[barAt(e)] !== barOn) pickBar(barAt(e)); });
+for (const t of ["pointerleave", "blur"]) $("bars").addEventListener(t, () => pickBar(-1));
+$("bars").addEventListener("keydown", e => {
+  const n = D.sessions.length, at = barOn ? +barOn.dataset.i : n;
+  const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: n - 1 }[e.key];
+  if (to !== undefined && n) { e.preventDefault(); e.stopPropagation(); pickBar(clamp(to, 0, n - 1)); }
+  else if (e.key === "Enter" && D.sessions[at]) startReplay(D.sessions[at]);
+});
+$("bars").addEventListener("click", e => { if (D.sessions.length) startReplay(D.sessions[barAt(e)]); });
+
+function startReplay(s) {
+  if (location.hash) history.pushState(null, "", location.pathname);
+  search(""); picked = null; $("panel").hidden = true; shown = null; route();
+  const steps = [{ kind: "start" }, ...s.events.map(e => ({ ...e })), { kind: "end" }];
+  replay = { s, steps, at: -1, lit: new Set(), timer: 0, on: true, ms: clamp(70000 / Math.max(1, steps.length), 300, 2000) };
+  $("dock").hidden = true; $("play").hidden = false; $("pp").textContent = "Pause";
+  $("pips").innerHTML = steps.map(p => `<i class="${p.kind === "start" || p.kind === "end" ? "" : p.kind}"></i>`).join("");
+  overview(); show(0);
+}
+function show(i) {
+  const R = replay; if (!R) return; clearTimeout(R.timer);
+  R.at = i; R.lit = new Set();
+  for (let k = 0; k <= i; k++) if (R.steps[k].id) R.lit.add(R.steps[k].id);
+  const p = R.steps[i], n = p.id && byId[p.id];
+  const total = D.skills.length + D.entries.length;
+  const mins = p.ts ? Math.round((Date.parse(p.ts) - Date.parse(R.s.start)) / 60000) : 0;
+  const ago = !p.ts ? "" : mins < 1 ? "in the first minute" : mins < 90 ? `${plural(mins, "minute")} in`
+    : mins < 2880 ? `${Math.round(mins / 60)} hours in` : `${Math.round(mins / 1440)} days in`;
+  let head, sub = `${R.s.title}, ${ago}`;
+  if (p.kind === "start") {
+    const st = D.stores.map(s => `${s.file} ${s.pct}%`).join(", ");
+    head = "The session starts: both memory blocks load in full";
+    sub = `${R.s.title}, ${day(R.s.start)}${st ? `. ${st}` : ""}`;
+    bot.x = -40; bot.y = 0; bot.run = null;
+    pulseAt = performance.now(); byId.prompt.flash = 3; burst(0, 0, "#ffe3a3", 24); ring(0, 0, 20, 120);
+    setTimeout(() => { if (replay === R && R.at === 0) for (const m of nodes) if (m.kind !== "hub") m.flash = 2; }, 900);
+  } else if (p.kind === "end") {
+    const c = count(R.s, "open"), w = count(R.s, "write");
+    head = c || w ? `Opened ${c}, wrote ${w}. The rest of the index went unread.` : "Touched nothing.";
+    sub = R.s.title; overview();
+  } else if (p.kind === "sweep") {
+    head = "Lists every skill without opening any";
+    for (const m of nodes) if (m.skill) m.flash = 2;
+  } else if (p.ghost) {
+    head = `${p.kind === "write" ? "Wrote" : "Opened"} ${p.label}, which is gone now`;
+  } else {
+    head = `${p.kind === "write" ? "Writes" : "Opens"} ${n ? n.name : p.label}`;
+  }
+  $("say").innerHTML = `<b>${esc(head)}</b><span>${esc(sub)}</span>`;
+  [...$("pips").children].forEach((e, k) => { e.className = `${R.steps[k].kind === "start" || R.steps[k].kind === "end" ? "" : R.steps[k].kind}${k <= i ? " done" : ""}${k === i ? " now" : ""}`; });
+  if (n) {
+    dash(n);
+    if (p.kind === "write") setTimeout(() => { if (replay === R) { ring(n.x, n.y, 10, 74, "#67d5e8"); burst(n.x, n.y, "#67d5e8", 18, 1.2); } }, 420);
+    if (R.ms > 700) fly(aim(n.x, n.y, snap(1.75)), 800);
+  }
+  if (R.on) {
+    if (i < R.steps.length - 1) R.timer = setTimeout(() => show(i + 1), i === 0 ? 2600 : R.ms);
+    else { R.on = false; $("pp").textContent = "Replay"; }
+  }
+}
+function pause() { if (replay) { clearTimeout(replay.timer); replay.on = false; $("pp").textContent = "Play"; } }
+function playPause() {
+  if (!replay) return; if (replay.on) return pause();
+  if (picked) { history.pushState(null, "", location.pathname); route(); }
+  replay.on = true; $("pp").textContent = "Pause"; show(replay.at >= replay.steps.length - 1 ? 0 : replay.at + 1);
+}
+function stopReplay() { if (!replay) return; clearTimeout(replay.timer); replay = null; $("dock").hidden = false; $("play").hidden = true; route(); }
+$("play").addEventListener("click", e => {
+  const p = e.target.closest("[data-p]")?.dataset.p; if (!p || !replay) return;
+  if (p === "close") stopReplay(); else if (p === "toggle") playPause();
+  else { pause(); show(clamp(replay.at + (p === "next" ? 1 : -1), 0, replay.steps.length - 1)); }
+});
+$("pips").addEventListener("click", e => { if (!replay) return; const r = $("pips").getBoundingClientRect();
+  pause(); show(clamp(Math.floor((e.clientX - r.left) / r.width * replay.steps.length), 0, replay.steps.length - 1)); });
+
+/* ================================================================ clicks inside panels */
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+  if (d.go) {
+    if (d.go === "__storeUser" || d.go === "__storeMemory") return void go(d.go === "__storeUser" ? "u0" : "m0");
+    if (d.go.startsWith("__group:")) { const isle = isles.find(i => i.group === d.go.slice(8)); if (isle) { shut(); return visit(isle); } }
+    if (d.go === "__shelved") { const isle = isles.find(i => i.kind === "skills" && i.group === "shelved"); if (isle) { shut(); return visit(isle); } }
+    if (b.closest("#hits")) search("");
+    if (!byId[d.go]) return;
+    go(d.go); cv.focus({ preventScroll: true });
+  }
+  else if (d.open) { if (replay) stopReplay(); if (b.classList.contains("on")) shut(); else go(d.open); }
+  else if ("close" in d) { shut(); cv.focus({ preventScroll: true }); }
+  else if (d.replay) { if (!D.sessions.some(s => s.id === d.replay)) return; startReplay(D.sessions.find(s => s.id === d.replay)); }
+  else if (d.openfile || d.reveal) {
+    const path = d.openfile || d.reveal, endpoint = d.openfile ? "/api/open" : "/api/reveal";
+    const r = await fetch(endpoint + "?path=" + encodeURIComponent(path), { method: "POST", headers: { "X-Hermes-Memory-Map": "1" } }).catch(() => null);
+    if (!r?.ok) say("Couldn't open that file.");
+  }
+  else if (d.copy) { try { await navigator.clipboard.writeText(d.copy); b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy path", 1200); } catch { say("Couldn't reach the clipboard."); } }
+  else if (b.id === "linksBtn") toggleLinks();
+});
+let hush = 0;
+function say(html) { const l = $("live"); l.innerHTML = html; l.hidden = false; clearTimeout(hush); hush = setTimeout(() => l.hidden = true, 7000); }
+
+/* ================================================================ data, and following Hermes live */
+function take(next) {
+  const before = D && new Set(D.sessions.flatMap(s => s.events.map(e => s.id + e.ts + e.kind + e.id)));
+  D = next; tally();
+  const bad = D.health.faults.length; $("badge").textContent = bad || "";
+  const sig = JSON.stringify([D.groups, D.entries.map(e => [e.id, e.target, e.related]), D.skills.map(s => s.id)]);
+  const first = !layoutSig, id = picked?.id;
+  if (sig !== layoutSig) {
+    layoutSig = sig; buildNodes(); hovered = null; showTip(null);
+    picked = id ? byId[id] || null : null;
+  } else for (const e of D.entries) if (byId[e.id]) byId[e.id].entry = e;
+  if (!replay) dock();
+  if (first) return;
+  if (shown && !$("panel").hidden) {
+    const y = $("body").scrollTop;
+    if (byId[shown]?.entry || byId[shown]?.skill || PAGES[shown]) { render(shown); $("body").scrollTop = y; }
+    else shut();
+  }
+  const fresh = D.sessions.flatMap(s => s.events.filter(e => e.id && e.kind !== "sweep"
+    && !before.has(s.id + e.ts + e.kind + e.id) && Date.now() - Date.parse(e.ts) < 120000).map(e => ({ s, e })));
+  for (const { s, e } of fresh.slice(-4)) {
+    const n = byId[e.id]; if (!n) continue;
+    n.flash = 4; ring(n.x, n.y, 10, 80, e.kind === "write" ? "#67d5e8" : "#ffc24d");
+    burst(n.x, n.y, cssVar(KINDS[n.kind].color), 20);
+    if (!picked && !replay) dash(n);
+    say(`<i>Just now:</i> “${esc(s.title)}” ${e.kind === "write" ? "wrote" : "opened"} ${esc(n.name)}`);
+  }
+  dirty = true;
+}
+async function poll() {
+  if (document.hidden || !D) return;
+  try { const r = await (await fetch("/api/state?v=" + D.version)).json(); if (!r.same) take(r); } catch { /* server stopped; keep showing what we have */ }
+}
+(async () => {
+  try {
+    const state = await fetch("/api/state").then(r => r.json());
+    if (!state.entries.length && !state.skills.length) {
+      $("oops").hidden = false;
+      $("oops").innerHTML = `<h1>Nothing to show</h1><p>No memory entries and no skills under<br>${esc(state.home)}</p>`;
+      return;
+    }
+    resize(); take(state);
+    let seen = true;
+    try { seen = localStorage.getItem("hermes-memory-map-seen"); localStorage.setItem("hermes-memory-map-seen", "1"); } catch { /* private window */ }
+    if (!location.hash && !seen) history.replaceState(null, "", "#how");
+    if (location.hash) route();
+    Object.assign(cam, picked ? aim(picked.x, picked.y, 2.25) : fit(...bounds)); flight = null;
+    const land0 = { ...cam }; cam.z *= .72; fly(land0, 900);
+    addEventListener("resize", () => { resize(); if (!picked) Object.assign(cam, fit(...bounds)); });
+    requestAnimationFrame(frame); setInterval(poll, 4000);
+  } catch (err) {
+    $("oops").hidden = false;
+    $("oops").innerHTML = `<h1>Couldn't load the map</h1><p>${esc(err.message)}</p>`;
+  }
+})();
+</script>
+</body>
+</html>
