@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# macOS
+.DS_Store
+
+# Local environments — the tool itself is standard library only
+.venv/
+venv/
+env/
